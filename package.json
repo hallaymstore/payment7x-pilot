@@ -1,0 +1,13 @@
+{
+  "name": "payment7x-pilot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test *.test.mjs public-pay-pilot/*.test.mjs",
+    "demo": "node public-pay-pilot/demo.mjs"
+  }
+}

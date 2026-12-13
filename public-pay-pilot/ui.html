@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HallaymPay · Sinov</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101724;color:#f2f5fc;font:16px system-ui}main{max-width:610px;margin:auto;padding:28px 18px 70px}.tag{letter-spacing:.12em;color:#ffcb78;font-size:12px}.pane{background:#1b2639;border:1px solid #354760;border-radius:13px;padding:18px;margin-top:15px}nav{display:flex;gap:8px;flex-wrap:wrap}button,select,input,a{font:inherit}button,select,input{padding:10px;border-radius:8px;border:1px solid #53657f;background:#26364d;color:inherit}button{cursor:pointer}a{color:#a7c9ff}form{display:flex;gap:8px;flex-wrap:wrap}small{color:#b5c2d8}li{margin:9px 0}label{display:block;margin-bottom:8px}output{display:block;margin-top:10px;color:#ffce8b}
+</style>
+<main><div class="tag">HALLAYMPAY / MAHALLIY SINOV</div><h1 id="heading">Sotuvchi kabineti</h1><p id="help">Bu yerda real pul, karta yoki Telegram sessiyasi ishlatilmaydi.</p>
+<nav id="tabs"><button id="shops">Do‘konlar</button><button id="orders">Buyurtmalar</button><a href="/admin">Veb-admin ↗</a></nav>
+<section class="pane" id="panel"></section><output id="message" aria-live="polite"></output></main>
+<script type="module">
+const by=id=>document.getElementById(id), panel=by('panel'), msg=by('message');
+const add=(tag,text,where=panel)=>{const e=document.createElement(tag);e.textContent=text;where.append(e);return e;};
+const money=n=>new Intl.NumberFormat('uz-UZ').format(n)+' so‘m';
+const request=async(path,t,data)=>{const r=await fetch(path,{method:data?'POST':'GET',headers:{...(t?{authorization:'Bearer '+t}:{}),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});const v=await r.json();if(!r.ok)throw Error(v.error);return v;};
+const showError=e=>{msg.textContent=e.message;};
+if(location.pathname.startsWith('/checkout/')){
+  by('heading').textContent='Sinov to‘lovi';by('tabs').hidden=true;
+  try{const s=await request('/api/status/'+location.pathname.split('/').at(-1));add('h2',s.name);add('p',money(s.amount));add('p',s.status==='paid'?'Sinovda tasdiqlandi':'Sinov tasdig‘i kutilmoqda');add('small','Haqiqiy pul o‘tkazmang.');}catch(e){showError(e);}
+}else{
+  try{
+    const fx=await request('/demo/fixtures');let seller=fx.sellers[0];
+    const showOrders=async()=>{
+      msg.textContent='';const data=await request('/api/orders',seller.token);panel.replaceChildren();add('h2',seller.name);
+      const list=add('ul','');for(const o of data){const li=add('li',o.order_ref+' · '+money(o.amount)+' · '+(o.status==='paid'?'Tasdiqlandi':'Kutilmoqda')+' ',list);
+        const link=add('a','Ochish',li);link.href='/checkout/'+o.id;
+        if(o.status==='pending'){const b=add('button','Sinovda tasdiqlash',li);b.onclick=async()=>{try{await request('/demo/simulate',seller.token,{order:o.id});await showOrders();}catch(e){showError(e);}};}
+      }
+      if(!data.length)add('p','Buyurtma yo‘q.');
+    };
+    const showShops=async()=>{
+      panel.replaceChildren();msg.textContent='';add('h2','Do‘kon tanlash');const label=add('label','Sinov sotuvchisi');const select=add('select','',label);
+      fx.sellers.forEach((d,i)=>{const o=add('option',d.name,select);o.value=i;});select.value=fx.sellers.indexOf(seller);
+      select.onchange=()=>{seller=fx.sellers[Number(select.value)];showShops().catch(showError);};
+      const current=seller, status=await request('/api/connection',current.token);
+      if (current!==seller||!select.isConnected) return;
+      add('p',status.state==='connected'?'Sinov provayderi ulangan':status.state==='recovering'?'Kutilayotgan buyurtmalar tekshirilmoqda':'Sinov provayderi uzilgan. Yangi buyurtmalar vaqtincha yopiq.');
+      if(status.alerts.length){
+        const list=add('ul','');
+        for(const a of status.alerts) add('li',a.kind==='disconnected'?'Ulanish uzildi. Mavjud buyurtmalar saqlandi.':'Ulanish tiklandi. Tekshirildi: '+a.checked,list);
+      }
+      const toggle=add('button',status.state==='connected'?'Uzilishni sinash':'Qayta ulashni sinash');
+      toggle.onclick=async()=>{toggle.disabled=true;try{
+        await request('/demo/connection',current.token,{action:status.state==='connected'?'disconnect':'reconnect'});
+        if (current===seller&&select.isConnected) await showShops();
+      }catch(e){showError(e);toggle.disabled=false;}};
+
+      const form=add('form','');const amount=add('input','',form);amount.type='number';amount.min='1';amount.max='1000000000';amount.value='5000';amount.required=true;amount.setAttribute('aria-label','Summa so‘mda');add('button','Sinov buyurtmasi',form).disabled=status.state!=='connected';
+      form.onsubmit=async e=>{e.preventDefault();try{await request('/api/orders',seller.token,{ref:crypto.randomUUID(),amount:Number(amount.value)});await showOrders();}catch(err){showError(err);}};
+    };
+    if(location.pathname==='/admin'){
+      by('heading').textContent='Veb-admin · sinov';by('tabs').hidden=true;
+      const s=await request('/api/admin',fx.admin);add('h2','Umumiy holat');add('p',`Do‘konlar: ${s.stores} · Buyurtmalar: ${s.orders} · Tasdiqlangan: ${s.paid}`);add('small','Bu ekranga jonli xizmatda alohida admin sessiyasi kerak.');const link=add('a','Sotuvchi kabineti');link.href='/';
+    }else{by('shops').onclick=()=>showShops().catch(showError);by('orders').onclick=()=>showOrders().catch(showError);await showShops();}
+  }catch(e){showError(e);}
+}
+</script></html>
